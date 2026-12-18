@@ -1,5 +1,5 @@
 .runtime/
-.venv/
+.venv
 outputs/
 __pycache__/
 *.log
