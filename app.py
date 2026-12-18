@@ -59,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 20000: raise ValueError('Invalid request size')
             prompt = json.loads(self.rfile.read(length))['prompt']
             if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>10000: raise ValueError('Enter a prompt of 1–10,000 characters')
-        except (ValueError,KeyError) as e: return self.send(json.dumps({'error':str(e)}).encode(),status=400)
+        except (ValueError,KeyError,TypeError) as e: return self.send(json.dumps({'error':str(e)}).encode(),status=400)
         if not LOCK.acquire(False): return self.send(b'{"error":"Already generating"}',status=409)
         STATE.clear(); STATE.update(status='running')
         threading.Thread(target=generate,args=(prompt,),daemon=True).start()

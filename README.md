@@ -2,6 +2,8 @@
 
 A prompt box and a Generate button for running quantized MOSS-Image-SFT locally on an Apple Silicon Mac. Designed around a working **16 GB M4 Mac mini** setup; M5 compatibility is expected but has not been separately tested.
 
+![MOSS Playground interface while generating an image](assets/playground.png)
+
 ## Give this to your agent
 
 > Set up https://github.com/bridgpal/moss-mac-playground on this Mac. Read README.md and AGENTS.md. Run the installer, start the playground, and verify a generated image using the neutral example prompt. Keep the built-in defaults. Tell me where images are saved and how to restart it.
