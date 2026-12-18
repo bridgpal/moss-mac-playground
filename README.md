@@ -44,6 +44,10 @@ These are practical defaults from the original local experiments, not a guarante
 
 Example: **A small red fox in a peaceful Japanese garden, autumn maple leaves, a wooden bridge and pond, soft morning light, watercolor illustration.**
 
+## Validation
+
+On the original 16 GB M4 Mac mini, the playground generated the neutral fox/garden prompt at 832×576 in approximately 407 seconds, saved a PNG plus workflow JSON, and displayed the result in the browser. Start and Stop were also checked, including shutdown of both servers. The two unit tests cover successful output saving and recovery from a backend error (`python -m unittest -v`). This test reused the existing model installation; a complete fresh-machine download and installation, and M5 hardware, remain unverified.
+
 ## Troubleshooting
 
 - **Installation interrupted:** rerun `bash setup.sh`. Completed model files are checksum-verified and reused; incomplete files restart downloading.
