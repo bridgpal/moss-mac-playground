@@ -1,6 +1,286 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOSS Playground</title>
-<style>body{font:18px system-ui;background:#101b18;color:#e7eee8;max-width:850px;margin:60px auto;padding:24px}h1{font-size:44px}textarea{box-sizing:border-box;width:100%;min-height:140px;padding:18px;font:inherit;border-radius:14px;background:#20342b;color:inherit;border:1px solid #486153}button,a{display:inline-block;background:#bde89b;color:#17251a;padding:14px 24px;border:0;border-radius:30px;font:inherit;cursor:pointer}button:disabled{opacity:.5}img{width:100%;border-radius:14px;margin:20px 0}p{color:#b7c8bd}a[hidden],img[hidden]{display:none}</style>
-<h1>MOSS Playground</h1><p>Your ideas, made on your Mac.</p><form><label for="prompt">Describe your image</label><textarea id="prompt" maxlength="10000" required placeholder="A red fox in a Japanese garden, watercolor"></textarea><p><button>Generate image</button></p></form><p id="status" role="status">One image takes several minutes. You can leave this tab open.</p><img hidden alt="Generated image"><a hidden download="moss.png">Save image</a>
-<script>const form=document.querySelector('form'),button=document.querySelector('button'),status=document.querySelector('#status'),img=document.querySelector('img'),link=document.querySelector('a');
-form.onsubmit=async e=>{e.preventDefault();button.disabled=true;try{let r=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json','X-Token':'__TOKEN__'},body:JSON.stringify({prompt:document.querySelector('textarea').value})});if(!r.ok)throw Error((await r.json()).error||'Could not start');await poll()}catch(e){status.textContent=e.message;button.disabled=false}};
-async function poll(){try{let s=await(await fetch('/status')).json();button.disabled=s.status==='running';status.textContent=s.status==='running'?'Creating your image… this can take several minutes.':s.status==='error'?s.error:s.status==='done'?'Ready. Try another idea or save your image.':'One image takes several minutes.';if(s.status==='done'){img.src=s.image;link.href=s.image;img.hidden=link.hidden=false}}catch(e){status.textContent='Cannot reach the app. Check the terminal.'}}setInterval(poll,2000);poll();</script></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MOSS Playground</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font: 18px/1.5 system-ui, -apple-system, sans-serif; background: #101b18; color: #e7eee8; max-width: 900px; margin: 48px auto; padding: 24px; }
+  h1 { font-size: 44px; margin: 0 0 8px; line-height: 1.1; }
+  h2 { font-size: 24px; margin: 48px 0 16px; color: #e7eee8; }
+  p { color: #b7c8bd; }
+  label { display: block; margin: 20px 0 8px; color: #e7eee8; }
+  textarea { width: 100%; min-height: 130px; padding: 18px; font: inherit; border-radius: 14px; background: #20342b; color: inherit; border: 1px solid #486153; resize: vertical; }
+  textarea:focus { outline: 2px solid #bde89b; outline-offset: 1px; }
+  button, a.btn { display: inline-block; background: #bde89b; color: #17251a; padding: 12px 22px; border: 0; border-radius: 30px; font: inherit; font-weight: 500; cursor: pointer; text-decoration: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.secondary, a.btn.secondary { background: #20342b; color: #e7eee8; border: 1px solid #486153; padding: 7px 14px; font-size: 14px; }
+  button.secondary:hover, a.btn.secondary:hover { background: #2b4539; }
+  .progress-card { background: #182923; border: 1px solid #354c40; border-radius: 14px; padding: 16px 18px; margin: 18px 0; }
+  .progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 15px; margin-bottom: 10px; }
+  .progress-stage { color: #e7eee8; font-weight: 600; }
+  .progress-meta { color: #b7c8bd; font-variant-numeric: tabular-nums; }
+  .bar-track { height: 10px; background: #101b18; border-radius: 999px; overflow: hidden; border: 1px solid #2f463a; }
+  .bar-fill { height: 100%; width: 0%; background: #bde89b; border-radius: 999px; transition: width .35s ease; }
+  .bar-fill.indeterminate { width: 35%; animation: slide 1.5s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+  details.server-log { margin-top: 12px; font-size: 13px; color: #b7c8bd; }
+  details.server-log summary { cursor: pointer; user-select: none; }
+  details.server-log pre { margin: 8px 0 0; padding: 10px 12px; background: #0c1412; border: 1px solid #2b3f35; border-radius: 10px; max-height: 180px; overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #cfe0d5; white-space: pre-wrap; word-break: break-word; }
+  .result img { width: 100%; border-radius: 14px; margin: 18px 0 12px; display: block; }
+  .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+  .card { background: #182923; border: 1px solid #2f463a; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .card img { width: 100%; aspect-ratio: 832 / 576; object-fit: cover; display: block; cursor: pointer; background: #101b18; }
+  .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .card-prompt { margin: 0; font-size: 14px; color: #e7eee8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-time { margin: 0; font-size: 12px; color: #8ea396; }
+  .card-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+  dialog { background: #182923; color: #e7eee8; border: 1px solid #486153; border-radius: 16px; max-width: 860px; width: calc(100% - 32px); padding: 20px; }
+  dialog::backdrop { background: rgba(6, 12, 10, .78); }
+  dialog img { width: 100%; border-radius: 10px; display: block; margin-bottom: 14px; }
+  .modal-prompt { margin: 0 0 8px; color: #e7eee8; font-size: 16px; white-space: pre-wrap; }
+  .modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+</style>
+
+<h1>MOSS Playground</h1>
+<p>Your ideas, made on your Mac.</p>
+
+<form>
+  <label for="prompt">Describe your image</label>
+  <textarea id="prompt" maxlength="10000" required placeholder="A red fox in a Japanese garden, watercolor"></textarea>
+  <p><button type="submit">Generate image</button></p>
+</form>
+
+<p id="status" role="status">One image takes several minutes. You can leave this tab open.</p>
+
+<div id="progress" class="progress-card" hidden>
+  <div class="progress-head">
+    <span id="stage" class="progress-stage">Starting…</span>
+    <span id="meta" class="progress-meta"></span>
+  </div>
+  <div class="bar-track"><div id="bar" class="bar-fill indeterminate"></div></div>
+  <details id="log-details" class="server-log">
+    <summary>Server output</summary>
+    <pre id="logs"></pre>
+  </details>
+</div>
+
+<div class="result">
+  <img id="preview" hidden alt="Generated image">
+  <a id="download" class="btn" hidden download="moss.png">Save image</a>
+</div>
+
+<section id="history-section" hidden>
+  <h2>Past images</h2>
+  <div id="history-grid" class="history-grid"></div>
+</section>
+
+<dialog id="lightbox">
+  <img id="modal-img" alt="Saved image">
+  <p id="modal-prompt" class="modal-prompt"></p>
+  <div class="modal-footer">
+    <span id="modal-time" class="card-time"></span>
+    <div class="modal-actions">
+      <button type="button" id="modal-reuse" class="secondary">Reuse prompt</button>
+      <a id="modal-save" class="btn secondary" download="moss.png">Save</a>
+      <button type="button" id="modal-close" class="secondary">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const form = document.querySelector('form');
+const textarea = document.querySelector('#prompt');
+const button = form.querySelector('button');
+const statusEl = document.querySelector('#status');
+const progressEl = document.querySelector('#progress');
+const stageEl = document.querySelector('#stage');
+const metaEl = document.querySelector('#meta');
+const barEl = document.querySelector('#bar');
+const logsEl = document.querySelector('#logs');
+const img = document.querySelector('#preview');
+const link = document.querySelector('#download');
+const historySection = document.querySelector('#history-section');
+const historyGrid = document.querySelector('#history-grid');
+const lightbox = document.querySelector('#lightbox');
+const modalImg = document.querySelector('#modal-img');
+const modalPrompt = document.querySelector('#modal-prompt');
+const modalTime = document.querySelector('#modal-time');
+const modalReuse = document.querySelector('#modal-reuse');
+const modalSave = document.querySelector('#modal-save');
+const modalClose = document.querySelector('#modal-close');
+
+let lastStatus = null;
+let lastImage = null;
+let modalCurrentPrompt = '';
+
+function fmtSeconds(sec) {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m ? `${m}m ${String(r).padStart(2, '0')}s` : `${r}s`;
+}
+
+function fmtDate(ts) {
+  if (!ts) return '';
+  return new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function reusePrompt(text) {
+  textarea.value = text || '';
+  textarea.focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openModal(item) {
+  modalImg.src = item.image;
+  modalPrompt.textContent = item.prompt || '(No prompt recorded)';
+  modalTime.textContent = fmtDate(item.created);
+  modalSave.href = item.image;
+  modalSave.download = `${item.id}.png`;
+  modalCurrentPrompt = item.prompt || '';
+  lightbox.showModal();
+}
+
+modalReuse.onclick = () => { lightbox.close(); reusePrompt(modalCurrentPrompt); };
+modalClose.onclick = () => lightbox.close();
+lightbox.addEventListener('click', e => { if (e.target === lightbox) lightbox.close(); });
+
+async function loadHistory() {
+  try {
+    const items = await (await fetch('/history')).json();
+    historyGrid.replaceChildren();
+    historySection.hidden = !items.length;
+    for (const item of items) {
+      const card = document.createElement('article');
+      card.className = 'card';
+
+      const thumb = document.createElement('img');
+      thumb.src = item.image;
+      thumb.alt = item.prompt || 'Generated image';
+      thumb.loading = 'lazy';
+      thumb.onclick = () => openModal(item);
+
+      const body = document.createElement('div');
+      body.className = 'card-body';
+
+      const p = document.createElement('p');
+      p.className = 'card-prompt';
+      p.textContent = item.prompt || '(No prompt recorded)';
+      p.title = item.prompt || '';
+
+      const t = document.createElement('p');
+      t.className = 'card-time';
+      t.textContent = fmtDate(item.created);
+
+      const actions = document.createElement('div');
+      actions.className = 'card-actions';
+
+      const reuseBtn = document.createElement('button');
+      reuseBtn.type = 'button';
+      reuseBtn.className = 'secondary';
+      reuseBtn.textContent = 'Reuse prompt';
+      reuseBtn.onclick = () => reusePrompt(item.prompt);
+
+      const saveLink = document.createElement('a');
+      saveLink.className = 'btn secondary';
+      saveLink.href = item.image;
+      saveLink.download = `${item.id}.png`;
+      saveLink.textContent = 'Save';
+
+      actions.append(reuseBtn, saveLink);
+      body.append(p, t, actions);
+      card.append(thumb, body);
+      historyGrid.append(card);
+    }
+  } catch (e) {}
+}
+
+function renderProgress(s) {
+  const running = s.status === 'running';
+  progressEl.hidden = !running;
+  if (!running) return;
+
+  const hasSteps = typeof s.step === 'number' && typeof s.total === 'number' && s.total > 0;
+  stageEl.textContent = hasSteps && s.step < s.total
+    ? `${s.stage || 'Sampling…'} (${s.step}/${s.total})`
+    : (s.stage || 'Working…');
+
+  const parts = [];
+  if (hasSteps) parts.push(`${s.percent}%`);
+  if (s.started_at) parts.push(`${fmtSeconds(Date.now() / 1000 - s.started_at)} elapsed`);
+  if (s.eta && s.step < s.total) parts.push(`~${s.eta} left`);
+  if (s.rate && s.step < s.total) parts.push(s.rate);
+  metaEl.textContent = parts.join(' · ');
+
+  if (hasSteps) {
+    barEl.classList.remove('indeterminate');
+    barEl.style.width = `${Math.min(100, Math.max(0, s.percent || 0))}%`;
+  } else {
+    barEl.classList.add('indeterminate');
+    barEl.style.width = '';
+  }
+
+  if (Array.isArray(s.logs) && s.logs.length) {
+    const atBottom = logsEl.scrollTop + logsEl.clientHeight >= logsEl.scrollHeight - 20;
+    logsEl.textContent = s.logs.join('\n');
+    if (atBottom) logsEl.scrollTop = logsEl.scrollHeight;
+  } else {
+    logsEl.textContent = 'Waiting for backend output…';
+  }
+}
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  button.disabled = true;
+  try {
+    const r = await fetch('/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Token': '__TOKEN__' },
+      body: JSON.stringify({ prompt: textarea.value })
+    });
+    if (!r.ok) throw Error((await r.json()).error || 'Could not start');
+    await poll();
+  } catch (e) {
+    statusEl.textContent = e.message;
+    button.disabled = false;
+  }
+};
+
+async function poll() {
+  try {
+    const s = await (await fetch('/status')).json();
+    button.disabled = s.status === 'running';
+    if (s.status === 'running') {
+      statusEl.textContent = 'Creating your image… you can leave this tab open.';
+    } else if (s.status === 'error') {
+      statusEl.textContent = s.error || 'Generation failed.';
+    } else if (s.status === 'done') {
+      const dur = typeof s.duration === 'number' ? ` in ${fmtSeconds(s.duration)}` : '';
+      statusEl.textContent = `Ready${dur}. Try another idea or save your image.`;
+      if (s.image) {
+        img.src = s.image;
+        link.href = s.image;
+        img.hidden = link.hidden = false;
+      }
+      if (lastStatus !== 'done' || lastImage !== s.image) {
+        loadHistory();
+      }
+    } else {
+      statusEl.textContent = 'One image takes several minutes. You can leave this tab open.';
+    }
+    renderProgress(s);
+    lastStatus = s.status;
+    lastImage = s.image || null;
+  } catch (e) {
+    statusEl.textContent = 'Cannot reach the app. Check the terminal.';
+  }
+}
+
+loadHistory();
+setInterval(poll, 1000);
+poll();
+</script>
+</html>
